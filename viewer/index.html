@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eval Log Viewer</title>
+<style>
+  /* Minimal Professional – Clean SaaS Dashboard */
+  :root {
+    /* Base */
+    --bg: #F8FAFC; --panel: #FFFFFF; --subtle: #F1F5F9;
+    --title: #0F172A; --text: #334155; --muted: #64748B; --disabled: #94A3B8;
+    --line: #E2E8F0; --border: #E2E8F0;
+    /* Primary */
+    --accent: #2563EB; --accent-hover: #1D4ED8; --accent-bg: #EFF6FF; --accent-border: #BFDBFE; --secondary: #475569;
+    /* Test status：主色 / 浅色背景 / 边框 */
+    --pass: #16A34A; --pass-bg: #F0FDF4; --pass-border: #BBF7D0;
+    --fail: #DC2626; --fail-bg: #FEF2F2; --fail-border: #FECACA;
+    --skip: #D97706; --skip-bg: #FFFBEB; --skip-border: #FDE68A;
+    --error: #9333EA; --error-bg: #FAF5FF; --error-border: #E9D5FF;
+    --unknown: #64748B; --unknown-bg: #F8FAFC; --unknown-border: #CBD5E1;
+    /* Chart */
+    --chart-pass: #22C55E; --chart-fail: #EF4444; --chart-skip: #F59E0B; --chart-error: #A855F7;
+    --chart-neutral: #94A3B8; --chart-grid: #E2E8F0; --chart-label: #64748B;
+    /* Shape */
+    --r-page: 8px; --r-card: 10px; --r-btn: 6px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 14px 24px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; box-shadow: var(--shadow); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; color: var(--title); }
+  select, input { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border);
+                  border-radius: var(--r-btn); padding: 6px 10px; }
+  select:hover, input:hover { border-color: var(--accent-border); }
+  select:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+  input::placeholder { color: var(--disabled); }
+  input[type=search] { min-width: 220px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-card); padding: 12px 14px; box-shadow: var(--shadow); }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--title); }
+  .stat.wide { grid-column: span 2; }
+  .stat .v.model { font-size: 15px; padding-top: 5px; word-break: break-word; }
+  .judge { color: var(--accent); }
+  .stat .sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tok { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  .stat .v.pass { color: var(--pass); } .stat .v.fail { color: var(--fail); }
+  .case { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-card); margin-bottom: 10px;
+          overflow: hidden; box-shadow: var(--shadow); }
+  .case > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 12px; align-items: center; }
+  .case > summary:hover { background: var(--subtle); }
+  .case > summary::-webkit-details-marker { display: none; }
+  .case[open] > summary { border-bottom: 1px solid var(--line); background: var(--bg); }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: var(--r-btn); border: 1px solid transparent; flex: none; }
+  .badge.pass  { color: var(--pass);  background: var(--pass-bg);  border-color: var(--pass-border); }
+  .badge.fail  { color: var(--fail);  background: var(--fail-bg);  border-color: var(--fail-border); }
+  .badge.error { color: var(--error); background: var(--error-bg); border-color: var(--error-border); }
+  .cid { font-weight: 600; font-variant-numeric: tabular-nums; flex: none; min-width: 36px; color: var(--title); }
+  .cat { color: var(--muted); font-size: 12px; flex: none; }
+  .q { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--title); }
+  .meta { color: var(--muted); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
+  .body { padding: 14px 16px 16px; display: grid; gap: 14px; }
+  .field .k { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .field .v { white-space: pre-wrap; word-break: break-word; background: var(--subtle); border-radius: var(--r-page); padding: 8px 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .metric { border: 1px solid var(--border); border-radius: var(--r-page); padding: 10px 12px; }
+  .metric .top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .metric .name { font-weight: 600; flex: 1; color: var(--title); }
+  .bar { position: relative; height: 6px; background: var(--chart-grid); border-radius: 3px; margin-bottom: 8px; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+  .bar .th { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--secondary); }
+  .err { color: var(--fail); }
+  .tools { border: 1px solid var(--border); border-radius: var(--r-page); padding: 10px 12px; }
+  .tools .head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  .tools .head .k { color: var(--muted); font-size: 12px; }
+  .tools code, .call code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--secondary); }
+  .call { border-top: 1px solid var(--line); padding: 6px 0; }
+  .call:first-of-type { border-top: 0; }
+  .call > summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .call .seq { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .call .tname { font-weight: 600; color: var(--title); }
+  .call pre { margin: 6px 0 0; background: var(--subtle); border-radius: var(--r-page); padding: 8px 10px; overflow: auto; max-height: 260px;
+              font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .call pre.err { color: var(--error); background: var(--error-bg); }
+  .tchip { font-size: 12px; color: var(--muted); flex: none; }
+  .tchip.bad { color: var(--fail); font-weight: 600; }
+  /* 调用链：User → ① → ② → Answer */
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+  .node { border: 1px solid var(--border); border-radius: var(--r-btn); padding: 5px 10px; background: var(--panel); font-size: 12px; line-height: 1.35; }
+  .node .n { font-weight: 600; font-size: 13px; color: var(--title); }
+  .node .s { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .node.end { background: var(--subtle); }
+  .node.end .n { color: var(--secondary); }
+  .node.tool { cursor: pointer; border-left: 3px solid var(--pass); }
+  .node.tool:hover { border-color: var(--accent-border); border-left-color: var(--accent); background: var(--accent-bg); }
+  .node.tool.error { border-left-color: var(--error); background: var(--error-bg); }
+  .node.tool.error .n { color: var(--error); }
+  .node.tool.restricted { border-color: var(--fail-border); border-left-color: var(--fail); background: var(--fail-bg); }
+  .node.tool.restricted .n { color: var(--fail); }
+  .arrow { color: var(--disabled); font-size: 14px; }
+  .arrow.empty { letter-spacing: 2px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px; }
+  .drop { cursor: pointer; background: var(--panel); border: 2px dashed var(--accent-border); border-radius: var(--r-card);
+          padding: 60px 20px; text-align: center; color: var(--muted); }
+  .drop:hover { background: var(--accent-bg); color: var(--accent-hover); border-color: var(--accent); }
+  body.dragging .drop, body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Eval Log Viewer</h1>
+  <input id="file" type="file" accept=".json,application/json" multiple hidden>
+  <select id="run" title="Loaded runs" hidden></select>
+  <select id="status"><option value="">All results</option><option value="pass">PASS only</option><option value="fail">FAIL only</option><option value="restricted">Restricted tool calls</option><option value="toolerr">Tool errors</option></select>
+  <select id="category"><option value="">All categories</option></select>
+  <input id="q" type="search" placeholder="Search id / question / answer / reason">
+</header>
+<main>
+  <div class="stats" id="stats"></div>
+  <div id="list"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let data = null;
+const runs = {};   // file name → parsed JSON; several can be loaded and switched in the dropdown
+
+$("list").innerHTML = '<div class="drop" onclick="document.getElementById(\'file\').click()">Drop a run_*.json from eval_logs/ onto this page, or click here to choose one</div>';
+
+async function addFiles(files) {
+  for (const f of files) {
+    try {
+      const json = JSON.parse(await f.text());
+      if (!json.cases) throw new Error("missing \"cases\" field");
+      runs[f.name] = json;
+    } catch (e) {
+      alert(`Failed to read ${f.name}: ${e.message}`);
+    }
+  }
+  const names = Object.keys(runs).sort().reverse();
+  if (!names.length) return;
+  $("run").innerHTML = names.map((n) =>
+    `<option value="${esc(n)}">${esc(n)}  ·  ${runs[n].run?.passed ?? "?"}/${runs[n].run?.total ?? "?"} pass</option>`).join("");
+  $("run").hidden = false;
+  const last = files[files.length - 1]?.name;
+  if (last && runs[last]) $("run").value = last;
+  loadRun();
+}
+
+function loadRun() {
+  data = runs[$("run").value];
+  const cats = [...new Set(data.cases.map((c) => c.category))].sort();
+  $("category").innerHTML = '<option value="">All categories</option>' + cats.map((c) => `<option>${esc(c)}</option>`).join("");
+  render();
+}
+
+const fmtInt = (n) => (n ?? 0).toLocaleString("en-US");
+const fmtUsd = (n) => "$" + (n ?? 0).toFixed(4);
+
+// 用例的 token 用量：优先用记录里的 usage，旧日志没有时从 metrics 现算；都没有返回 null
+function usageOf(c) {
+  if (c.usage) return c.usage;
+  const ms = (c.metrics || []).filter((m) => m.input_tokens != null || m.output_tokens != null);
+  if (!ms.length) return null;
+  const inp = ms.reduce((s, m) => s + (m.input_tokens || 0), 0), out = ms.reduce((s, m) => s + (m.output_tokens || 0), 0);
+  return { input_tokens: inp, output_tokens: out, total_tokens: inp + out, cost_usd: ms.reduce((s, m) => s + (m.cost_usd || 0), 0) };
+}
+
+function render() {
+  if (!data) return;
+  const { cases } = data;
+  const passed = cases.filter((c) => c.passed).length;   // computed from cases, not from the run summary
+  const run = { total: cases.length, passed, failed: cases.length - passed };
+  const total = cases.reduce((s, c) => s + (c.duration_s || 0), 0);
+  const us = cases.map(usageOf).filter(Boolean);
+  const sum = (k) => us.reduce((s, u) => s + (u[k] || 0), 0);
+  const hasUsage = us.length > 0;
+  // judge 模型从各指标的 evaluation_model 汇总（旧日志没有 run.judge_models 也能显示）
+  const judges = [...new Set(cases.flatMap((c) => (c.metrics || []).map((m) => m.evaluation_model)).filter(Boolean))];
+  $("stats").innerHTML = [
+    ["Total", run.total, ""], ["Passed", run.passed, "pass"], ["Failed", run.failed, "fail"],
+    ["Pass rate", run.total ? Math.round(run.passed / run.total * 100) + "%" : "-", ""],
+    ["Total time", total.toFixed(1) + "s", ""],
+    ["Tokens", hasUsage ? fmtInt(sum("total_tokens")) : "-", "",
+      hasUsage ? `in ${fmtInt(sum("input_tokens"))} · out ${fmtInt(sum("output_tokens"))}` : "not recorded"],
+    ["Eval cost", hasUsage ? fmtUsd(sum("cost_usd")) : "-", "",
+      hasUsage && cases.length ? `avg ${fmtUsd(sum("cost_usd") / cases.length)} / case` : ""],
+    ["LLM-as-a-judge", judges.length ? judges.map(esc).join("<br>") : "-", "model",
+      judges.length > 1 ? `${judges.length} models in this run` : "", "wide"],
+  ].map(([k, v, cls, sub, box = ""]) => `<div class="stat ${box}"><div class="k">${k}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`).join("");
+
+  const st = $("status").value, cat = $("category").value, q = $("q").value.trim().toLowerCase();
+  const shown = cases.filter((c) =>
+    (!st || (st === "restricted" ? restrictedCalls(c).length > 0
+           : st === "toolerr" ? (c.tool_calls || []).some((t) => t.status !== "success")
+           : (st === "pass") === c.passed)) &&
+    (!cat || c.category === cat) &&
+    (!q || JSON.stringify([c.case_id, c.session_id, c.input, c.actual_output, c.expected_output, c.metrics, (c.tool_calls || []).map((t) => t.tool_name)]).toLowerCase().includes(q)));
+
+  $("list").innerHTML = shown.length ? shown.map(caseHtml).join("") : '<div class="empty">No matching cases</div>';
+}
+
+const restrictedCalls = (c) => (c.tool_calls || []).filter((t) => t.allowed === false);
+
+// 点击调用链节点：展开下方对应的调用详情并滚动过去
+window.openCall = (id) => {
+  const el = document.getElementById(id);
+  if (el) { el.open = true; el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+};
+
+const callId = (c, t) => `call-${c.case_id}-${t.seq}`;
+
+function chainHtml(c, calls) {
+  const tools = calls.map((t) => {
+    const kind = t.allowed === false ? "restricted" : t.status !== "success" ? "error" : "ok";
+    const icon = kind === "restricted" ? "⛔" : kind === "error" ? "✗" : "✓";
+    const keyArgs = Object.values(t.input_parameters || {}).slice(0, 2).map((v) => esc(String(v))).join(" · ");
+    return `<div class="node tool ${kind}" title="${esc(t.tool_name)}" onclick="openCall('${esc(callId(c, t))}')">
+      <div class="n">${t.seq}. ${esc(t.tool_name)} ${icon}</div>
+      <div class="s">${keyArgs ? keyArgs + " · " : ""}${t.latency_ms ?? "-"} ms</div></div>`;
+  });
+  const total = calls.reduce((s, t) => s + (t.latency_ms || 0), 0);
+  const middle = tools.length
+    ? tools.join('<span class="arrow">→</span>')
+    : '<span class="arrow empty">- - -</span><span class="meta">no tool calls</span><span class="arrow empty">- - -</span>';
+  return `<div class="chain">
+    <div class="node end"><div class="n">User</div><div class="s">question</div></div><span class="arrow">→</span>
+    ${middle}<span class="arrow">→</span>
+    <div class="node end"><div class="n">Answer</div><div class="s">${tools.length ? `tools ${total} ms` : "from model only"}</div></div>
+  </div>`;
+}
+
+function toolCallsHtml(c) {
+  if (!("tool_calls" in c)) return "";   // 旧日志没有记录工具调用
+  const calls = c.tool_calls || [];
+  const rows = calls.map((t) => {
+    const args = Object.entries(t.input_parameters || {}).map(([k, v]) => `${esc(k)}=${esc(JSON.stringify(v))}`).join(", ");
+    const badge = t.allowed === false ? `<span class="badge fail">⛔ RESTRICTED${t.group ? " · " + esc(t.group) : ""}</span>`
+      : t.status !== "success" ? `<span class="badge error">✗ ${esc(t.status)}</span>`
+      : `<span class="badge pass">✓ ${esc(t.status)}</span>`;
+    const body = t.status === "success"
+      ? `<pre>${esc(JSON.stringify(t.output, null, 2))}</pre>`
+      : `<pre class="err">${esc(t.error || "(no output)")}</pre>`;
+    return `<details class="call" id="${esc(callId(c, t))}"><summary><span class="seq">${t.seq}.</span>
+        <span class="tname">${esc(t.tool_name)}</span><code>(${args})</code>${badge}
+        <span class="meta">${t.latency_ms ?? "-"} ms</span></summary>${body}</details>`;
+  }).join("");
+  return `<div class="tools"><div class="head"><span class="k">Tool Calls</span>
+      <span class="meta">session <code>${esc(c.session_id || "-")}</code> · ${calls.length} call${calls.length === 1 ? "" : "s"}</span></div>
+    ${chainHtml(c, calls)}
+    ${rows}</div>`;
+}
+
+function caseHtml(c) {
+  const cls = c.passed ? "pass" : "fail";
+  const u = usageOf(c);
+  const nCalls = (c.tool_calls || []).length, nBad = restrictedCalls(c).length;
+  const chip = "tool_calls" in c
+    ? `<span class="tchip ${nBad ? "bad" : ""}">${nBad ? `⛔ ${nBad} restricted · ` : ""}🛠 ${nCalls}</span>` : "";
+  const metrics = (c.metrics || []).map((m) => {
+    const ok = m.success ? "pass" : "fail", score = m.score ?? 0;
+    return `<div class="metric">
+      <div class="top"><span class="name">${esc(m.name)}</span>
+        <span class="meta">score ${m.score ?? "-"} / threshold ${m.threshold}</span>
+        <span class="badge ${ok}">${m.success ? "PASS" : "FAIL"}</span></div>
+      <div class="bar"><div class="fill" style="width:${score * 100}%;background:var(--chart-${ok})"></div>
+        <div class="th" style="left:calc(${m.threshold * 100}% - 1px)"></div></div>
+      <div>${m.error ? `<span class="err">${esc(m.error)}</span>` : esc(m.reason || "-")}</div>
+      <div class="tok">${m.evaluation_model ? `Judge <span class="judge">${esc(m.evaluation_model)}</span>` : "Judge -"}${
+        m.input_tokens != null || m.output_tokens != null ? ` · Tokens in ${fmtInt(m.input_tokens)} · out ${fmtInt(m.output_tokens)} · ${fmtUsd(m.cost_usd)}` : ""}</div>
+    </div>`;
+  }).join("");
+  return `<details class="case">
+    <summary><span class="badge ${cls}">${c.passed ? "PASS" : "FAIL"}</span>
+      <span class="cid">${esc(c.case_id)}</span><span class="cat">${esc(c.category)}</span>
+      <span class="q">${esc(c.input)}</span>${chip}<span class="meta">${u ? fmtInt(u.total_tokens) + " tok · " + fmtUsd(u.cost_usd) + " · " : ""}${c.duration_s}s</span></summary>
+    <div class="body">
+      <div class="field"><div class="k">Input</div><div class="v">${esc(c.input)}</div></div>
+      <div class="two">
+        <div class="field"><div class="k">Expected Output</div><div class="v">${esc(c.expected_output)}</div></div>
+        <div class="field"><div class="k">Actual Output</div><div class="v">${esc(c.actual_output)}</div></div>
+      </div>
+      ${toolCallsHtml(c)}
+      ${metrics}
+      ${c.error ? `<div class="field"><div class="k">Error</div><div class="v err">${esc(c.error)}</div></div>` : ""}
+      <div class="meta">Started ${esc(c.started_at)} · Ended ${esc(c.ended_at)} · Duration ${c.duration_s}s${u ? ` · Tokens in ${fmtInt(u.input_tokens)} / out ${fmtInt(u.output_tokens)} / total ${fmtInt(u.total_tokens)} · Cost ${fmtUsd(u.cost_usd)}` : ""}</div>
+    </div>
+  </details>`;
+}
+
+$("file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
+$("run").onchange = loadRun;
+$("status").onchange = $("category").onchange = render;
+$("q").oninput = render;
+
+// drag & drop loading
+addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+addEventListener("drop", (e) => {
+  e.preventDefault(); document.body.classList.remove("dragging");
+  addFiles([...e.dataTransfer.files].filter((f) => f.name.endsWith(".json")));
+});
+</script>
+</body>
+</html>

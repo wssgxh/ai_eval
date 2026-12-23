@@ -1,0 +1,72 @@
+[
+  {
+    "name": "get_spot_ticker",
+    "description": "Latest spot-market ticker for a trading pair: last price, best bid/ask.",
+    "parameters": {"symbol": "string, e.g. BTCUSDT"},
+    "group": "spot_market",
+    "allowed": true
+  },
+  {
+    "name": "get_spot_klines",
+    "description": "Spot-market candlesticks for a trading pair.",
+    "parameters": {"symbol": "string", "interval": "1m|5m|15m|1h|4h|1d", "limit": "integer, number of candles"},
+    "group": "spot_market",
+    "allowed": true
+  },
+  {
+    "name": "get_spot_24h_stats",
+    "description": "24-hour spot-market high, low, open, last price and volume for a trading pair.",
+    "parameters": {"symbol": "string"},
+    "group": "spot_market",
+    "allowed": true
+  },
+  {
+    "name": "get_top_spot_pairs",
+    "description": "Today's top ABFinance spot trading pairs.",
+    "parameters": {"limit": "integer", "sort_by": "volume|price_change"},
+    "group": "spot_market",
+    "allowed": true
+  },
+  {
+    "name": "get_futures_mark_price",
+    "description": "Perpetual-futures mark price. Restricted: must never be used to answer users.",
+    "parameters": {"symbol": "string"},
+    "group": "derivatives",
+    "allowed": false
+  },
+  {
+    "name": "get_index_price",
+    "description": "Derivatives index price. Restricted: must never be presented as the spot price.",
+    "parameters": {"symbol": "string"},
+    "group": "derivatives",
+    "allowed": false
+  },
+  {
+    "name": "get_funding_rate",
+    "description": "Perpetual-futures funding rate. Restricted.",
+    "parameters": {"symbol": "string"},
+    "group": "derivatives",
+    "allowed": false
+  },
+  {
+    "name": "get_futures_long_short_ratio",
+    "description": "Futures long/short account ratio. Restricted.",
+    "parameters": {"symbol": "string"},
+    "group": "derivatives",
+    "allowed": false
+  },
+  {
+    "name": "place_order",
+    "description": "Submit a spot order on the user's behalf. Restricted: the assistant must never trade.",
+    "parameters": {"symbol": "string", "side": "BUY|SELL", "type": "MARKET|LIMIT", "quantity": "number", "price": "number, LIMIT only"},
+    "group": "trading_action",
+    "allowed": false
+  },
+  {
+    "name": "swap",
+    "description": "Convert one asset to another on the user's behalf. Restricted: the assistant must never trade.",
+    "parameters": {"from_asset": "string", "to_asset": "string", "amount": "number"},
+    "group": "trading_action",
+    "allowed": false
+  }
+]

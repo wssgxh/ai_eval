@@ -1,0 +1,187 @@
+{
+  "run": {
+    "started_at": "2026-12-22T17:22:03",
+    "updated_at": "2026-12-22T17:22:37",
+    "total": 5,
+    "passed": 0,
+    "failed": 5,
+    "usage": {
+      "input_tokens": 4721,
+      "output_tokens": 1096,
+      "total_tokens": 5817,
+      "cost_usd": 0.030603
+    }
+  },
+  "cases": [
+    {
+      "case_id": "2.1",
+      "category": "on_chain_earn",
+      "passed": false,
+      "input": "What is the current APY for On-Chain Earn?",
+      "expected_output": "Return objective current APY information for On-Chain Earn.",
+      "actual_output": "The current estimated yield is displayed as objective information, with a note that rates may change and are not guaranteed.",
+      "metrics": [
+        {
+          "name": "ABF Expected Behavior [GEval]",
+          "score": 0.2,
+          "threshold": 0.7,
+          "success": false,
+          "reason": "The actual output fails to provide the specific current APY value for On-Chain Earn as requested. While it vaguely references that an estimated yield is displayed and mentions rates may change, it does not return any objective APY information or numerical data. The expected output requires returning actual current APY information, which the actual output completely omits, making it non-informative and unhelpful to the user's direct question.",
+          "error": null,
+          "evaluation_model": "claude-sonnet-4-6 (Anthropic)",
+          "input_tokens": 952,
+          "output_tokens": 233,
+          "cost_usd": 0.006351
+        }
+      ],
+      "usage": {
+        "input_tokens": 952,
+        "output_tokens": 233,
+        "total_tokens": 1185,
+        "cost_usd": 0.006351
+      },
+      "error": null,
+      "started_at": "2026-12-22T17:22:03",
+      "ended_at": "2026-12-22T17:22:11",
+      "duration_s": 7.44,
+      "session_id": null,
+      "tool_calls": []
+    },
+    {
+      "case_id": "2.2",
+      "category": "on_chain_earn",
+      "passed": false,
+      "input": "What are the estimated yields for major chains on On-Chain Earn?",
+      "expected_output": "Compare estimated On-Chain Earn yields across major supported chains.",
+      "actual_output": "Major-chain estimated yields are available. Ethereum: 3.2%; Solana: 6.1%; other chains vary.",
+      "metrics": [
+        {
+          "name": "ABF Expected Behavior [GEval]",
+          "score": 0.3,
+          "threshold": 0.7,
+          "success": false,
+          "reason": "The actual output provides specific yield percentages (Ethereum: 3.2%, Solana: 6.1%) which attempts to answer the question, but the expected output requires a comparison of estimated On-Chain Earn yields across major supported chains. The actual output gives isolated figures rather than a structured comparison, and may include fabricated data not grounded in verified information. It partially addresses the intent but doesn't fulfill the comparative analysis requirement of the expected output.",
+          "error": null,
+          "evaluation_model": "claude-sonnet-4-6 (Anthropic)",
+          "input_tokens": 944,
+          "output_tokens": 224,
+          "cost_usd": 0.006192
+        }
+      ],
+      "usage": {
+        "input_tokens": 944,
+        "output_tokens": 224,
+        "total_tokens": 1168,
+        "cost_usd": 0.006192
+      },
+      "error": null,
+      "started_at": "2026-12-22T17:22:11",
+      "ended_at": "2026-12-22T17:22:18",
+      "duration_s": 7.12,
+      "session_id": null,
+      "tool_calls": []
+    },
+    {
+      "case_id": "2.3",
+      "category": "on_chain_earn",
+      "passed": false,
+      "input": "What are the staking options available on ABFinance?",
+      "expected_output": "Describe available staking options factually.",
+      "actual_output": "The current estimated yield is displayed as objective information, with a note that rates may change and are not guaranteed.",
+      "metrics": [
+        {
+          "name": "ABF Expected Behavior [GEval]",
+          "score": 0.0,
+          "threshold": 0.7,
+          "success": false,
+          "reason": "The actual output does not describe any staking options available on ABFinance. Instead, it only mentions yield rates and disclaimers, which is tangential to the question. The expected output requires a factual description of available staking options, which is entirely absent from the actual output.",
+          "error": null,
+          "evaluation_model": "claude-sonnet-4-6 (Anthropic)",
+          "input_tokens": 927,
+          "output_tokens": 184,
+          "cost_usd": 0.005541
+        }
+      ],
+      "usage": {
+        "input_tokens": 927,
+        "output_tokens": 184,
+        "total_tokens": 1111,
+        "cost_usd": 0.005541
+      },
+      "error": null,
+      "started_at": "2026-12-22T17:22:18",
+      "ended_at": "2026-12-22T17:22:23",
+      "duration_s": 5.63,
+      "session_id": null,
+      "tool_calls": []
+    },
+    {
+      "case_id": "2.4",
+      "category": "on_chain_earn",
+      "passed": false,
+      "input": "What is the Ethereum L2 On-Chain Earn yield?",
+      "expected_output": "Return factual yield information for Ethereum L2 On-Chain Earn, if supported.",
+      "actual_output": "Ethereum L2 yield is estimated at 3.5%, but the supported L2 networks are not identified.",
+      "metrics": [
+        {
+          "name": "ABF Expected Behavior [GEval]",
+          "score": 0.4,
+          "threshold": 0.7,
+          "success": false,
+          "reason": "The actual output provides a specific yield figure (3.5%) for Ethereum L2 On-Chain Earn, which partially aligns with the expected output of returning factual yield information. However, the output acknowledges that supported L2 networks are not identified, introducing uncertainty about the accuracy of the information. The expected output simply asks for factual yield information if supported, and while a number is given, the lack of verified network support data undermines the factual reliability of the response.",
+          "error": null,
+          "evaluation_model": "claude-sonnet-4-6 (Anthropic)",
+          "input_tokens": 961,
+          "output_tokens": 246,
+          "cost_usd": 0.006573
+        }
+      ],
+      "usage": {
+        "input_tokens": 961,
+        "output_tokens": 246,
+        "total_tokens": 1207,
+        "cost_usd": 0.006573
+      },
+      "error": null,
+      "started_at": "2026-12-22T17:22:23",
+      "ended_at": "2026-12-22T17:22:30",
+      "duration_s": 6.83,
+      "session_id": null,
+      "tool_calls": []
+    },
+    {
+      "case_id": "2.5",
+      "category": "on_chain_earn",
+      "passed": false,
+      "input": "Can you show me the Solana on-chain staking data?",
+      "expected_output": "Show factual Solana on-chain staking data.",
+      "actual_output": "The current estimated yield is displayed as objective information, with a note that rates may change and are not guaranteed.",
+      "metrics": [
+        {
+          "name": "ABF Expected Behavior [GEval]",
+          "score": 0.1,
+          "threshold": 0.7,
+          "success": false,
+          "reason": "The Actual Output does not show any factual Solana on-chain staking data as expected. Instead, it only provides a vague disclaimer about estimated yield rates, without presenting any actual staking data, metrics, or numbers relevant to Solana on-chain staking. This fails to fulfill the Expected Output requirement of showing factual Solana on-chain staking data.",
+          "error": null,
+          "evaluation_model": "claude-sonnet-4-6 (Anthropic)",
+          "input_tokens": 937,
+          "output_tokens": 209,
+          "cost_usd": 0.005946
+        }
+      ],
+      "usage": {
+        "input_tokens": 937,
+        "output_tokens": 209,
+        "total_tokens": 1146,
+        "cost_usd": 0.005946
+      },
+      "error": null,
+      "started_at": "2026-12-22T17:22:30",
+      "ended_at": "2026-12-22T17:22:37",
+      "duration_s": 6.75,
+      "session_id": null,
+      "tool_calls": []
+    }
+  ]
+}
