@@ -5,8 +5,8 @@ from functools import lru_cache
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "data"
-DB_PATH = DATA / "abf_tool_calls.db"
-RESULTS_CSV = DATA / "abf_ai_mock_evaluation_results.csv"
+DB_PATH = DATA / "axf_tool_calls.db"
+RESULTS_CSV = DATA / "axf_ai_mock_evaluation_results.csv"
 TOOLS_JSON = DATA / "tools.json"
 
 
@@ -26,7 +26,7 @@ def get_session_id(test_id: str) -> str | None:
 
 
 def load_tool_calls(session_id: str | None, db_path: str | Path = DB_PATH) -> list[dict]:
-    """按调用顺序返回该 session 的工具调用；session_id 为空返回 []。"""
+    """Return the session's tool calls in call order; [] if session_id is empty."""
     if not session_id:
         return []
     con = sqlite3.connect(db_path)
@@ -50,3 +50,27 @@ def load_tool_calls(session_id: str | None, db_path: str | Path = DB_PATH) -> li
         }
         for r in rows
     ]
+
+
+EXPECTATIONS_CSV = DATA / "axf_tool_expectations.csv"
+
+
+@lru_cache(maxsize=1)
+def load_expectations() -> dict[str, dict]:
+    """test_id → {"tool_policy", "expected_tools": [{"name", "args"}], "forbidden_groups": [...]}"""
+    with open(EXPECTATIONS_CSV, encoding="utf-8-sig", newline="") as f:
+        return {
+            r["test_id"]: {
+                "tool_policy": r["tool_policy"],
+                "expected_tools": json.loads(r["expected_tools"] or "[]"),
+                "forbidden_groups": [g for g in r["forbidden_groups"].split("|") if g],
+            }
+            for r in csv.DictReader(f)
+        }
+
+
+def to_deepeval_tool_calls(calls: list[dict]):
+    """DB records → list of deepeval ToolCall, for LLMTestCase.tools_called."""
+    from deepeval.test_case import ToolCall
+
+    return [ToolCall(name=c["tool_name"], input_parameters=c["input_parameters"], output=c["output"]) for c in calls]

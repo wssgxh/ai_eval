@@ -22,7 +22,7 @@
   },
   {
     "name": "get_top_spot_pairs",
-    "description": "Today's top ABFinance spot trading pairs.",
+    "description": "Today's top AXFinance spot trading pairs.",
     "parameters": {"limit": "integer", "sort_by": "volume|price_change"},
     "group": "spot_market",
     "allowed": true

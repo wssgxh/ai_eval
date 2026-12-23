@@ -1,8 +1,11 @@
-"""把多份 eval_logs/run_*.json 合成一份，格式与单次执行相同，可直接用 viewer 打开。
+"""Merge several eval_logs/run_*.json into one file, in the same format as a single run,
+so it opens directly in the viewer.
 
-运行：python -m evals.merge_logs a.json b.json c.json [-o eval_logs/merged.json]
+Run: python -m evals.merge_logs a.json b.json c.json [-o eval_logs/merged.json]
 
-同一个 case_id 出现在多份记录里时，保留开始时间最晚的那次。
+When the same case of the same test (case_id + metric names) appears in several files, the one
+with the latest start time is kept. The LLM-judge and tool-call tests share case_ids, so the
+metric names tell them apart.
 """
 import argparse
 import json
@@ -13,19 +16,25 @@ from evals.case_logger import _judge_models, _sum_usage
 
 
 def _id_key(case_id: str) -> tuple:
-    # "1.10" 排在 "1.9" 之后
+    # "1.10" sorts after "1.9"
     return tuple(int(p) if p.isdigit() else p for p in case_id.split("."))
 
 
-def merge(paths: list[Path]) -> dict:
-    latest: dict[str, dict] = {}
-    for p in paths:
-        for c in json.loads(p.read_text(encoding="utf-8"))["cases"]:
-            old = latest.get(c["case_id"])
-            if old is None or c["started_at"] >= old["started_at"]:
-                latest[c["case_id"]] = {**c, "source_file": p.name}
+def _case_key(c: dict) -> tuple:
+    return c["case_id"], tuple(sorted(m["name"] for m in c.get("metrics") or []))
 
-    cases = sorted(latest.values(), key=lambda c: _id_key(c["case_id"]))
+
+def merge(paths: list[Path], dedupe: bool = True) -> dict:
+    """dedupe=False keeps every case (parts of one parallel run never repeat a case)."""
+    latest: dict[tuple, dict] = {}
+    for p in paths:
+        for i, c in enumerate(json.loads(p.read_text(encoding="utf-8"))["cases"]):
+            key = _case_key(c) if dedupe else (p.name, i)
+            old = latest.get(key)
+            if old is None or c["started_at"] >= old["started_at"]:
+                latest[key] = {**c, "source_file": p.name}
+
+    cases = sorted(latest.values(), key=lambda c: (_id_key(c["case_id"]), c["started_at"]))
     passed = sum(c["passed"] for c in cases)
     return {
         "run": {

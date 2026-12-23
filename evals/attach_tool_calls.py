@@ -1,9 +1,10 @@
-"""给已有的 eval_logs/*.json 补上 session_id 和 tool_calls（从工具调用数据库读取）。
+"""Back-fill session_id and tool_calls (from the tool-call DB) into existing eval_logs/*.json.
 
-不执行用例、不调用模型。只为缺少 tool_calls 字段的用例补字段，原有内容不变。
+Runs no test cases and calls no model. Only cases missing the tool_calls field are filled;
+everything else is left unchanged.
 
-运行：python -m evals.attach_tool_calls                     （处理 eval_logs/ 下全部 json）
-      python -m evals.attach_tool_calls eval_logs/a.json ...
+Run: python -m evals.attach_tool_calls                     (all json files in eval_logs/)
+     python -m evals.attach_tool_calls eval_logs/a.json ...
 """
 import json
 import sys

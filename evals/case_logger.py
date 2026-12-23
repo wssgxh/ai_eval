@@ -1,16 +1,17 @@
-"""用例执行日志。
+"""Per-case execution logging.
 
-开始时打印：Input、Expected Output、Actual Output、开始时间
-结束时打印：每个指标的分数和 Reason、PASS/FAIL、耗时
+On start: Input, Expected Output, Actual Output, start time.
+On finish: each metric's score and reason, PASS/FAIL, duration.
 
-用法（pytest 里通过 conftest 的 case_logger fixture 拿到，无需 -s 也能看到输出）：
+Usage (get it from the case_logger fixture in conftest; output shows without -s):
 
     with case_logger(case["id"], test_case, category=case["category"]):
         assert_test(test_case, [metric])
 
-Reason 取自 deepeval 记录的本次评估结果（assert_test 内部会复制 metric，原 metric 对象上拿不到）。
+Reasons are read from deepeval's recorded test run (assert_test copies the metrics,
+so the original metric objects don't hold the results).
 
-传入 RunRecorder 后，每条用例的日志内容同时写入 JSON 文件（一次执行一个文件），供事后审核。
+With a RunRecorder, each case is also written to a JSON file (one file per run) for auditing.
 """
 import contextlib
 import json
@@ -29,7 +30,7 @@ from rich.text import Text
 
 
 def _latest_metrics_data(test_case: LLMTestCase) -> list:
-    """从 deepeval 当前 test run 中找到这条用例最近一次的指标结果。"""
+    """Find the latest metric results for this test case in the current deepeval test run."""
     run = global_test_run_manager.get_test_run()
     if not run:
         return []
@@ -39,13 +40,26 @@ def _latest_metrics_data(test_case: LLMTestCase) -> list:
     return []
 
 
+RULE_BASED = "rule-based (no LLM)"
+# Metrics that only use an LLM in some modes; when they report no usage they ran as code checks
+_SOMETIMES_LLM = {"Tool Correctness"}
+
+
+def _evaluator(m) -> str | None:
+    """The metric's evaluation model, or RULE_BASED when it ran without an LLM."""
+    used_llm = bool(m.input_tokens or m.output_tokens or m.evaluation_cost)
+    if m.name in _SOMETIMES_LLM and not used_llm:
+        return RULE_BASED
+    return m.evaluation_model
+
+
 def _judge_models(metrics: list[dict]) -> list[str]:
-    """去重后的 judge 模型列表，保持出现顺序。"""
+    """Unique judge models, in order of first appearance."""
     return list(dict.fromkeys(m["evaluation_model"] for m in metrics if m.get("evaluation_model")))
 
 
 def _sum_usage(items: list[dict]) -> dict:
-    """汇总 token 用量。某项为 None（评估模型没返回用量）时按 0 计。"""
+    """Sum token usage. None values (model returned no usage) count as 0."""
     inp = sum(i.get("input_tokens") or 0 for i in items)
     out = sum(i.get("output_tokens") or 0 for i in items)
     cost = sum(i.get("cost_usd") or 0 for i in items)
@@ -53,7 +67,7 @@ def _sum_usage(items: list[dict]) -> dict:
 
 
 class RunRecorder:
-    """一次执行对应一个 JSON 文件。每条用例结束后整体重写，中途中断也不会丢已完成的记录。"""
+    """One JSON file per run. Rewritten after every case, so an interrupted run keeps finished cases."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -75,13 +89,13 @@ class RunRecorder:
                 "passed": passed,
                 "failed": len(self.cases) - passed,
                 "judge_models": _judge_models([m for c in self.cases for m in c["metrics"]]),
-                "usage": _sum_usage([c["usage"] for c in self.cases]),  # 本次执行的评估总消耗
+                "usage": _sum_usage([c["usage"] for c in self.cases]),  # total evaluation usage for this run
             },
             "cases": self.cases,
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, self.path)  # 原子替换，避免读到写了一半的文件
+        os.replace(tmp, self.path)  # atomic replace, so readers never see a half-written file
 
 
 class CaseLogger:
@@ -90,11 +104,13 @@ class CaseLogger:
         console: Console | None = None,
         unsuspend: Callable | None = None,
         recorder: RunRecorder | None = None,
+        suite: str = "",
     ):
-        # unsuspend：返回上下文管理器，用来临时关闭 pytest 的输出捕获
+        # unsuspend: returns a context manager that temporarily disables pytest's output capture
         self.console = console or Console()
         self._unsuspend = unsuspend or contextlib.nullcontext
         self.recorder = recorder
+        self.suite = suite  # which test produced the case, e.g. "llm_as_judge" / "tool_calls"
 
     def _print(self, *renderables) -> None:
         with self._unsuspend():
@@ -108,7 +124,6 @@ class CaseLogger:
         t.add_column()
         return t
 
-    @contextlib.contextmanager
     @staticmethod
     def _tool_call_text(c: dict) -> Text:
         args = ", ".join(f"{k}={v}" for k, v in (c.get("input_parameters") or {}).items())
@@ -120,6 +135,7 @@ class CaseLogger:
             mark = ("  ✓", "green")
         return Text.assemble(f"{c.get('seq')}. ", (c.get("tool_name", ""), "bold"), f"({args})", mark)
 
+    @contextlib.contextmanager
     def __call__(
         self,
         case_id: str,
@@ -167,7 +183,7 @@ class CaseLogger:
                                   ("PASS" if m.success else "FAIL", f"bold {ok}")),
                 )
                 result.add_row("Reason", Text(m.error or m.reason or "-"))
-                result.add_row("Judge", Text(m.evaluation_model or "-", style="magenta"))
+                result.add_row("Judge", Text(_evaluator(m) or "-", style="magenta"))
                 result.add_row(
                     "Tokens",
                     Text(f"in {m.input_tokens or 0:,} / out {m.output_tokens or 0:,}"
@@ -184,7 +200,7 @@ class CaseLogger:
                     "success": m.success,
                     "reason": m.reason,
                     "error": m.error,
-                    "evaluation_model": m.evaluation_model,
+                    "evaluation_model": _evaluator(m),
                     "input_tokens": m.input_tokens,
                     "output_tokens": m.output_tokens,
                     "cost_usd": m.evaluation_cost,
@@ -203,12 +219,13 @@ class CaseLogger:
             self._print(
                 Panel(Group(result, Text(""), footer), title=f"Result {case_id}",
                       title_align="left", border_style=style),
-                Text(""),  # 和 pytest 的进度符号（. / F）隔开
+                Text(""),  # separate from pytest's progress markers (. / F)
             )
 
             if self.recorder:
                 self.recorder.add({
                     "case_id": case_id,
+                    "suite": self.suite,
                     "category": category,
                     "session_id": session_id,
                     "tool_calls": tool_calls or [],
@@ -218,8 +235,8 @@ class CaseLogger:
                     "actual_output": test_case.actual_output,
                     "metrics": metric_rows,
                     "judge_models": _judge_models(metric_rows),
-                    "usage": usage,  # 该用例所有指标的评估消耗之和
-                    # 指标之外的失败（如取回答时报错）；指标未通过的原因看 metrics[].reason
+                    "usage": usage,  # sum of all metrics' usage for this case
+                    # failures outside the metrics (e.g. fetching the answer); metric failures are in metrics[].reason
                     "error": None if metrics else error,
                     "started_at": started.isoformat(timespec="seconds"),
                     "ended_at": ended.isoformat(timespec="seconds"),

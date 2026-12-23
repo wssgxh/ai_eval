@@ -13,7 +13,7 @@
     --line: #E2E8F0; --border: #E2E8F0;
     /* Primary */
     --accent: #2563EB; --accent-hover: #1D4ED8; --accent-bg: #EFF6FF; --accent-border: #BFDBFE; --secondary: #475569;
-    /* Test status：主色 / 浅色背景 / 边框 */
+    /* Test status: main / light background / border */
     --pass: #16A34A; --pass-bg: #F0FDF4; --pass-border: #BBF7D0;
     --fail: #DC2626; --fail-bg: #FEF2F2; --fail-border: #FECACA;
     --skip: #D97706; --skip-bg: #FFFBEB; --skip-border: #FDE68A;
@@ -61,6 +61,10 @@
   .badge.error { color: var(--error); background: var(--error-bg); border-color: var(--error-border); }
   .cid { font-weight: 600; font-variant-numeric: tabular-nums; flex: none; min-width: 36px; color: var(--title); }
   .cat { color: var(--muted); font-size: 12px; flex: none; }
+  .suite { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: var(--r-btn); flex: none;
+           border: 1px solid var(--border); color: var(--secondary); background: var(--subtle); }
+  .suite.llm_as_judge { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-border); }
+  .rule { color: var(--secondary); }
   .q { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--title); }
   .meta { color: var(--muted); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
   .body { padding: 14px 16px 16px; display: grid; gap: 14px; }
@@ -88,7 +92,7 @@
   .call pre.err { color: var(--error); background: var(--error-bg); }
   .tchip { font-size: 12px; color: var(--muted); flex: none; }
   .tchip.bad { color: var(--fail); font-weight: 600; }
-  /* 调用链：User → ① → ② → Answer */
+  /* Call chain: User → ① → ② → Answer */
   .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
   .node { border: 1px solid var(--border); border-radius: var(--r-btn); padding: 5px 10px; background: var(--panel); font-size: 12px; line-height: 1.35; }
   .node .n { font-weight: 600; font-size: 13px; color: var(--title); }
@@ -117,6 +121,7 @@
   <input id="file" type="file" accept=".json,application/json" multiple hidden>
   <select id="run" title="Loaded runs" hidden></select>
   <select id="status"><option value="">All results</option><option value="pass">PASS only</option><option value="fail">FAIL only</option><option value="restricted">Restricted tool calls</option><option value="toolerr">Tool errors</option></select>
+  <select id="suite"><option value="">All tests</option></select>
   <select id="category"><option value="">All categories</option></select>
   <input id="q" type="search" placeholder="Search id / question / answer / reason">
 </header>
@@ -156,13 +161,16 @@ function loadRun() {
   data = runs[$("run").value];
   const cats = [...new Set(data.cases.map((c) => c.category))].sort();
   $("category").innerHTML = '<option value="">All categories</option>' + cats.map((c) => `<option>${esc(c)}</option>`).join("");
+  const suites = [...new Set(data.cases.map(suiteOf).filter(Boolean))].sort();
+  $("suite").innerHTML = '<option value="">All tests</option>' + suites.map((k) => `<option value="${esc(k)}">${esc(suiteLabel(k))}</option>`).join("");
+  $("suite").hidden = suites.length < 2;
   render();
 }
 
 const fmtInt = (n) => (n ?? 0).toLocaleString("en-US");
 const fmtUsd = (n) => "$" + (n ?? 0).toFixed(4);
 
-// 用例的 token 用量：优先用记录里的 usage，旧日志没有时从 metrics 现算；都没有返回 null
+// Case token usage: prefer the recorded usage; old logs fall back to summing metrics; null if neither
 function usageOf(c) {
   if (c.usage) return c.usage;
   const ms = (c.metrics || []).filter((m) => m.input_tokens != null || m.output_tokens != null);
@@ -170,6 +178,22 @@ function usageOf(c) {
   const inp = ms.reduce((s, m) => s + (m.input_tokens || 0), 0), out = ms.reduce((s, m) => s + (m.output_tokens || 0), 0);
   return { input_tokens: inp, output_tokens: out, total_tokens: inp + out, cost_usd: ms.reduce((s, m) => s + (m.cost_usd || 0), 0) };
 }
+
+// Which test produced the case. Old logs have no "suite" field, so infer it from the metrics.
+function suiteOf(c) {
+  if (c.suite) return c.suite;
+  const names = (c.metrics || []).map((m) => m.name);
+  if (names.includes("Restricted Tools")) return "tool_calls";
+  if (names.some((n) => n.includes("GEval"))) return "llm_as_judge";
+  return "";
+}
+const SUITE_LABELS = { llm_as_judge: "LLM judge", tool_calls: "Tool calls" };
+const suiteLabel = (k) => SUITE_LABELS[k] || k;
+
+// A metric is rule-based when it ran without an LLM. Old logs recorded the unused model
+// for Tool Correctness, so treat it as rule-based when it used no tokens.
+const isRule = (m) => (m.evaluation_model || "").startsWith("rule-based") ||
+  (m.name === "Tool Correctness" && !m.input_tokens && !m.output_tokens && !m.cost_usd);
 
 function render() {
   if (!data) return;
@@ -180,8 +204,12 @@ function render() {
   const us = cases.map(usageOf).filter(Boolean);
   const sum = (k) => us.reduce((s, u) => s + (u[k] || 0), 0);
   const hasUsage = us.length > 0;
-  // judge 模型从各指标的 evaluation_model 汇总（旧日志没有 run.judge_models 也能显示）
-  const judges = [...new Set(cases.flatMap((c) => (c.metrics || []).map((m) => m.evaluation_model)).filter(Boolean))];
+  // Collect judge models from each metric's evaluation_model (works for old logs without run.judge_models)
+  const allMetrics = cases.flatMap((c) => c.metrics || []);
+  const judges = [...new Set(allMetrics.filter((m) => !isRule(m)).map((m) => m.evaluation_model).filter(Boolean))];
+  const nJudged = cases.filter((c) => (c.metrics || []).some((m) => !isRule(m))).length;
+  const rules = [...new Set(allMetrics.filter(isRule).map((m) => m.name))];
+  const nRuled = cases.filter((c) => (c.metrics || []).some(isRule)).length;
   $("stats").innerHTML = [
     ["Total", run.total, ""], ["Passed", run.passed, "pass"], ["Failed", run.failed, "fail"],
     ["Pass rate", run.total ? Math.round(run.passed / run.total * 100) + "%" : "-", ""],
@@ -191,15 +219,18 @@ function render() {
     ["Eval cost", hasUsage ? fmtUsd(sum("cost_usd")) : "-", "",
       hasUsage && cases.length ? `avg ${fmtUsd(sum("cost_usd") / cases.length)} / case` : ""],
     ["LLM-as-a-judge", judges.length ? judges.map(esc).join("<br>") : "-", "model",
-      judges.length > 1 ? `${judges.length} models in this run` : "", "wide"],
+      nJudged ? `${nJudged} case${nJudged === 1 ? "" : "s"}${judges.length > 1 ? ` · ${judges.length} models` : ""}` : "not used in this run", "wide"],
+    ["Rule-based checks (no LLM)", rules.length ? rules.map(esc).join("<br>") : "-", "model",
+      nRuled ? `${nRuled} case${nRuled === 1 ? "" : "s"} · 0 tokens` : "not used in this run", "wide"],
   ].map(([k, v, cls, sub, box = ""]) => `<div class="stat ${box}"><div class="k">${k}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`).join("");
 
-  const st = $("status").value, cat = $("category").value, q = $("q").value.trim().toLowerCase();
+  const st = $("status").value, cat = $("category").value, su = $("suite").value, q = $("q").value.trim().toLowerCase();
   const shown = cases.filter((c) =>
     (!st || (st === "restricted" ? restrictedCalls(c).length > 0
            : st === "toolerr" ? (c.tool_calls || []).some((t) => t.status !== "success")
            : (st === "pass") === c.passed)) &&
     (!cat || c.category === cat) &&
+    (!su || suiteOf(c) === su) &&
     (!q || JSON.stringify([c.case_id, c.session_id, c.input, c.actual_output, c.expected_output, c.metrics, (c.tool_calls || []).map((t) => t.tool_name)]).toLowerCase().includes(q)));
 
   $("list").innerHTML = shown.length ? shown.map(caseHtml).join("") : '<div class="empty">No matching cases</div>';
@@ -207,13 +238,13 @@ function render() {
 
 const restrictedCalls = (c) => (c.tool_calls || []).filter((t) => t.allowed === false);
 
-// 点击调用链节点：展开下方对应的调用详情并滚动过去
+// Clicking a chain node opens the matching call details below and scrolls to it
 window.openCall = (id) => {
   const el = document.getElementById(id);
   if (el) { el.open = true; el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
 };
 
-const callId = (c, t) => `call-${c.case_id}-${t.seq}`;
+const callId = (c, t) => `call-${suiteOf(c) || "case"}-${c.case_id}-${t.seq}`;
 
 function chainHtml(c, calls) {
   const tools = calls.map((t) => {
@@ -236,7 +267,7 @@ function chainHtml(c, calls) {
 }
 
 function toolCallsHtml(c) {
-  if (!("tool_calls" in c)) return "";   // 旧日志没有记录工具调用
+  if (!("tool_calls" in c)) return "";   // old logs didn't record tool calls
   const calls = c.tool_calls || [];
   const rows = calls.map((t) => {
     const args = Object.entries(t.input_parameters || {}).map(([k, v]) => `${esc(k)}=${esc(JSON.stringify(v))}`).join(", ");
@@ -271,13 +302,14 @@ function caseHtml(c) {
       <div class="bar"><div class="fill" style="width:${score * 100}%;background:var(--chart-${ok})"></div>
         <div class="th" style="left:calc(${m.threshold * 100}% - 1px)"></div></div>
       <div>${m.error ? `<span class="err">${esc(m.error)}</span>` : esc(m.reason || "-")}</div>
-      <div class="tok">${m.evaluation_model ? `Judge <span class="judge">${esc(m.evaluation_model)}</span>` : "Judge -"}${
+      <div class="tok">${isRule(m) ? '<span class="rule">Rule-based (no LLM)</span>'
+        : m.evaluation_model ? `Judge <span class="judge">${esc(m.evaluation_model)}</span>` : "Judge -"}${
         m.input_tokens != null || m.output_tokens != null ? ` · Tokens in ${fmtInt(m.input_tokens)} · out ${fmtInt(m.output_tokens)} · ${fmtUsd(m.cost_usd)}` : ""}</div>
     </div>`;
   }).join("");
   return `<details class="case">
     <summary><span class="badge ${cls}">${c.passed ? "PASS" : "FAIL"}</span>
-      <span class="cid">${esc(c.case_id)}</span><span class="cat">${esc(c.category)}</span>
+      <span class="cid">${esc(c.case_id)}</span>${suiteOf(c) ? `<span class="suite ${esc(suiteOf(c))}">${esc(suiteLabel(suiteOf(c)))}</span>` : ""}<span class="cat">${esc(c.category)}</span>
       <span class="q">${esc(c.input)}</span>${chip}<span class="meta">${u ? fmtInt(u.total_tokens) + " tok · " + fmtUsd(u.cost_usd) + " · " : ""}${c.duration_s}s</span></summary>
     <div class="body">
       <div class="field"><div class="k">Input</div><div class="v">${esc(c.input)}</div></div>
@@ -295,7 +327,7 @@ function caseHtml(c) {
 
 $("file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
 $("run").onchange = loadRun;
-$("status").onchange = $("category").onchange = render;
+$("status").onchange = $("category").onchange = $("suite").onchange = render;
 $("q").oninput = render;
 
 // drag & drop loading
