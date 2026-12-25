@@ -1,7 +1,7 @@
 """Merge several eval_logs/run_*.json into one file, in the same format as a single run,
 so it opens directly in the viewer.
 
-Run: python -m evals.merge_logs a.json b.json c.json [-o eval_logs/merged.json]
+Run: python -m utils.merge_logs a.json b.json c.json [-o eval_logs/merged.json]
 
 When the same case of the same test (case_id + metric names) appears in several files, the one
 with the latest start time is kept. The LLM-judge and tool-call tests share case_ids, so the
@@ -12,7 +12,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from evals.case_logger import _judge_models, _sum_usage
+from utils.case_logger import _judge_models, _sum_usage
 
 
 def _id_key(case_id: str) -> tuple:

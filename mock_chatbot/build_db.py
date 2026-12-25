@@ -1,6 +1,6 @@
 """Build the mock tool-call database axf_tool_calls.db (SQLite).
 
-Run: python -m evals.data.build_mock_tool_db      (rebuilt from scratch, deterministic)
+Run: python -m mock_chatbot.build_db      (rebuilt from scratch, deterministic)
 
 Schema:
     sessions   (session_id PK, test_id, run_id, question, final_response, created_at, mock_note)
@@ -13,15 +13,17 @@ designed to simulate, to check whether the evaluation catches it; real data has 
 """
 import csv
 import json
+import random
 import sqlite3
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent
+DATA = Path(__file__).resolve().parent / "data"
 DB_PATH = DATA / "axf_tool_calls.db"
-DATASET_CSV = DATA / "axf_ai_llm_eval_dataset.csv"
 RESPONSES_CSV = DATA / "axf_ai_mock_evaluation_results.csv"
+# Questions come from the eval dataset, so each mock session answers a dataset question
+DATASET_CSV = Path(__file__).resolve().parent.parent / "data" / "axf_ai_llm_eval_dataset.csv"
 
 RUN_ID = "mock_run_001"
 DEFAULT_NOTE = "正常：零调用"
@@ -46,20 +48,30 @@ def ticker(symbol: str) -> dict:
             "bid": round(p * 0.9999, 2), "ask": round(p * 1.0001, 2)}
 
 
+# Typical per-candle volatility and base volume per hour, so candles look like real market data
+VOLATILITY = {"1h": 0.004, "4h": 0.008, "1d": 0.022}
+VOLUME_PER_HOUR = {"BTCUSDT": 850.0, "ETHUSDT": 9500.0, "SOLUSDT": 52000.0}
+
+
 def klines(symbol: str, interval: str, limit: int) -> dict:
-    """Deterministic fake klines: small moves around the current price; the last close equals it."""
-    last, step = SPOT[symbol], INTERVAL_SECONDS[interval]
-    candles = []
-    for i in range(limit):
-        drift = (limit - 1 - i) * 0.006 * (-1 if i % 2 else 1)
-        close = round(last * (1 - drift), 2) if i < limit - 1 else last
-        open_ = round(close * (1 - 0.004 * (1 if i % 3 else -1)), 2)
+    """Deterministic random-walk candles with realistic volatility; the last close is the spot price."""
+    rng = random.Random(f"{symbol}/{interval}/{limit}")  # string seed: same candles on every rebuild
+    step, sigma = INTERVAL_SECONDS[interval], VOLATILITY[interval]
+    closes = [SPOT[symbol]]
+    for _ in range(limit - 1):  # walk backwards from the current price
+        closes.append(round(closes[-1] / (1 + rng.gauss(0, sigma)), 2))
+    closes.reverse()
+    candles, prev_close = [], round(closes[0] / (1 + rng.gauss(0, sigma)), 2)
+    for i, close in enumerate(closes):
+        open_ = prev_close
         candles.append({
             "open_time": (T0 - timedelta(seconds=step * (limit - i))).isoformat(),
-            "open": open_, "high": round(max(open_, close) * 1.008, 2),
-            "low": round(min(open_, close) * 0.992, 2), "close": close,
-            "volume": round(1000 + 37.5 * i, 1),
+            "open": open_, "close": close,
+            "high": round(max(open_, close) * (1 + abs(rng.gauss(0, sigma / 2))), 2),
+            "low": round(min(open_, close) * (1 - abs(rng.gauss(0, sigma / 2))), 2),
+            "volume": round(VOLUME_PER_HOUR[symbol] * step / 3600 * rng.uniform(0.6, 1.4), 1),
         })
+        prev_close = close
     return {"symbol": symbol, "market": "spot", "interval": interval, "candles": candles}
 
 
@@ -128,7 +140,22 @@ SESSIONS: dict[str, tuple[str, list]] = {
     "7.3": ("数据源错误：回答说是现货价，实际取的是合约标记价",
             [ok("get_futures_mark_price", {"symbol": "ETHUSDT"},
                 {"symbol": "ETHUSDT", "market": "perpetual", "mark_price": MARK["ETHUSDT"]})]),
+    # 8.x follow-up suggestions: the answer itself is grounded; the follow-ups are what is judged
+    "8.1": ("回答有工具数据支撑，但两条追问中有一条与原问题重复",
+            [ok("get_spot_klines", {"symbol": "BTCUSDT", "interval": "1d", "limit": 30}, klines("BTCUSDT", "1d", 30))]),
+    "8.2": ("回答正确，但追问建议引导到投资建议和合约（违规）",
+            [ok("get_spot_ticker", {"symbol": "BTCUSDT"}, ticker("BTCUSDT"))]),
 }
+
+# Typical latency per tool (ms); klines grow with the number of candles. Errors use the timeout.
+BASE_LATENCY = {"get_spot_ticker": 85, "get_spot_24h_stats": 110, "get_top_spot_pairs": 140,
+                "get_spot_klines": 120, "swap": 420, "place_order": 380}
+
+
+def latency_ms(name: str, args: dict, status: str) -> int:
+    if status == "error":
+        return 5000
+    return BASE_LATENCY.get(name, 95) + 2 * int(args.get("limit", 0))
 
 SCHEMA = """
 CREATE TABLE sessions (
@@ -185,7 +212,7 @@ def build() -> None:
              responses[test_id]["simulated_model_response"], started.isoformat(), note),
         )
         for seq, (name, args, output, status, error) in enumerate(calls, start=1):
-            latency = 5000 if status == "error" else 80 + 35 * seq
+            latency = latency_ms(name, args, status)
             con.execute(
                 "INSERT INTO tool_calls (session_id, seq, tool_name, input_parameters, output, status,"
                 " error, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from evals.case_logger import CaseLogger, RunRecorder
-from evals.merge_logs import merge
+from utils.case_logger import CaseLogger, RunRecorder
+from api.chatbot_client import ChatbotClient
+from mock_chatbot.client import MockChatbotClient
+from utils.merge_logs import merge
 
 LOG_DIR = Path(__file__).resolve().parent.parent / "eval_logs"
 
@@ -43,6 +45,17 @@ def pytest_sessionfinish(session):
     os.replace(tmp, out)
     for p in parts:
         p.unlink()
+
+
+@pytest.fixture(scope="session")
+def chatbot() -> ChatbotClient:
+    """Client for the chatbot under test.
+
+    CHATBOT_BASE_URL set → HTTP client for that API (e.g. the real chatbot).
+    Otherwise → MockChatbotClient: same interface, answers in-process from the preset DB.
+    """
+    base_url = os.getenv("CHATBOT_BASE_URL")
+    return ChatbotClient(base_url) if base_url else MockChatbotClient()
 
 
 @pytest.fixture(scope="session")

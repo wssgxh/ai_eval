@@ -40,17 +40,9 @@ def _latest_metrics_data(test_case: LLMTestCase) -> list:
     return []
 
 
-RULE_BASED = "rule-based (no LLM)"
-# Metrics that only use an LLM in some modes; when they report no usage they ran as code checks
-_SOMETIMES_LLM = {"Tool Correctness"}
-
-
-def _evaluator(m) -> str | None:
-    """The metric's evaluation model, or RULE_BASED when it ran without an LLM."""
-    used_llm = bool(m.input_tokens or m.output_tokens or m.evaluation_cost)
-    if m.name in _SOMETIMES_LLM and not used_llm:
-        return RULE_BASED
-    return m.evaluation_model
+def _metric_error(m, error: str | None) -> str | None:
+    """The test's exception for a metric that ended without a score (e.g. the judge call failed)."""
+    return error if error and m.score is None and not m.reason else None
 
 
 def _judge_models(metrics: list[dict]) -> list[str]:
@@ -182,8 +174,8 @@ class CaseLogger:
                     Text.assemble((m.name, "bold"), f"  score {score} / threshold {m.threshold}  ",
                                   ("PASS" if m.success else "FAIL", f"bold {ok}")),
                 )
-                result.add_row("Reason", Text(m.error or m.reason or "-"))
-                result.add_row("Judge", Text(_evaluator(m) or "-", style="magenta"))
+                result.add_row("Reason", Text(m.error or _metric_error(m, error) or m.reason or "-"))
+                result.add_row("Judge", Text(m.evaluation_model or "-", style="magenta"))
                 result.add_row(
                     "Tokens",
                     Text(f"in {m.input_tokens or 0:,} / out {m.output_tokens or 0:,}"
@@ -199,8 +191,8 @@ class CaseLogger:
                     "threshold": m.threshold,
                     "success": m.success,
                     "reason": m.reason,
-                    "error": m.error,
-                    "evaluation_model": _evaluator(m),
+                    "error": m.error or _metric_error(m, error),
+                    "evaluation_model": m.evaluation_model,
                     "input_tokens": m.input_tokens,
                     "output_tokens": m.output_tokens,
                     "cost_usd": m.evaluation_cost,
@@ -236,8 +228,9 @@ class CaseLogger:
                     "metrics": metric_rows,
                     "judge_models": _judge_models(metric_rows),
                     "usage": usage,  # sum of all metrics' usage for this case
-                    # failures outside the metrics (e.g. fetching the answer); metric failures are in metrics[].reason
-                    "error": None if metrics else error,
+                    # the exception, if the test raised one other than a metric simply failing
+                    # (e.g. fetching the answer, or the judge call itself)
+                    "error": None if all(m.score is not None for m in metrics) and metrics else error,
                     "started_at": started.isoformat(timespec="seconds"),
                     "ended_at": ended.isoformat(timespec="seconds"),
                     "duration_s": round(elapsed, 2),
