@@ -1,11 +1,7 @@
-import os
-
 import pytest
-from dotenv import load_dotenv
 
-load_dotenv()
+from utils.config import judge_available, judge_unavailable_reason
 
-# Mark tests that call Claude with this; they are skipped when no key is set
-needs_llm = pytest.mark.skipif(
-    not os.getenv("ANTHROPIC_API_KEY"), reason="未设置 ANTHROPIC_API_KEY"
-)
+# Mark tests that call an LLM judge with this. They are skipped when no judge is configured:
+# no ANTHROPIC_API_KEY and LLM_PROVIDER is not local.
+needs_llm = pytest.mark.skipif(not judge_available(), reason=judge_unavailable_reason())

@@ -195,7 +195,7 @@ function loadRun() {
 }
 
 const fmtInt = (n) => (n ?? 0).toLocaleString("en-US");
-const fmtUsd = (n) => "$" + (n ?? 0).toFixed(4);
+const fmtUsd = (n) => (n == null ? "cost n/a" : "$" + n.toFixed(4));
 
 // Case token usage: prefer the recorded usage; old logs fall back to summing metrics; null if neither
 function usageOf(c) {
@@ -383,7 +383,9 @@ function render() {
   const run = { total: cases.length, passed, failed: cases.length - passed - errored };
   const total = cases.reduce((s, c) => s + (c.duration_s || 0), 0);
   const us = cases.map(usageOf).filter(Boolean);
-  const sum = (k) => us.reduce((s, u) => s + (u[k] || 0), 0);
+  // cost is null if any case used tokens without a known price (e.g. a local Claude Code judge)
+  const unknownCost = us.some((u) => u.total_tokens && u.cost_usd == null);
+  const sum = (k) => (k === "cost_usd" && unknownCost ? null : us.reduce((s, u) => s + (u[k] || 0), 0));
   const hasUsage = us.length > 0;
   // Collect judge models from each metric's evaluation_model (works for old logs without run.judge_models)
   const allMetrics = cases.flatMap((c) => c.metrics || []);
@@ -399,7 +401,8 @@ function render() {
     ["Tokens", hasUsage ? fmtInt(sum("total_tokens")) : "-", "",
       hasUsage ? `in ${fmtInt(sum("input_tokens"))} · out ${fmtInt(sum("output_tokens"))}` : "not recorded"],
     ["Eval cost", hasUsage ? fmtUsd(sum("cost_usd")) : "-", "",
-      hasUsage && cases.length ? `avg ${fmtUsd(sum("cost_usd") / cases.length)} / case` : ""],
+      hasUsage && cases.length && sum("cost_usd") != null ? `avg ${fmtUsd(sum("cost_usd") / cases.length)} / case`
+        : hasUsage ? "no price for this judge" : ""],
     ["LLM-as-a-judge", judges.length ? judges.map(esc).join("<br>") : "-", "model",
       nJudged ? `${nJudged} case${nJudged === 1 ? "" : "s"}${judges.length > 1 ? ` · ${judges.length} models` : ""}` : "not used in this run", "wide"],
     ["Rule-based checks (no LLM)", rules.length ? rules.map(esc).join("<br>") : "-", "model",

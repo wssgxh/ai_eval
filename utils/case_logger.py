@@ -51,11 +51,16 @@ def _judge_models(metrics: list[dict]) -> list[str]:
 
 
 def _sum_usage(items: list[dict]) -> dict:
-    """Sum token usage. None values (model returned no usage) count as 0."""
+    """Sum token usage. None values (model returned no usage) count as 0.
+
+    cost_usd stays None when tokens were used but no price is known (e.g. the local Claude Code
+    judge), so an unknown cost isn't shown as $0.
+    """
     inp = sum(i.get("input_tokens") or 0 for i in items)
     out = sum(i.get("output_tokens") or 0 for i in items)
-    cost = sum(i.get("cost_usd") or 0 for i in items)
-    return {"input_tokens": inp, "output_tokens": out, "total_tokens": inp + out, "cost_usd": round(cost, 6)}
+    unknown = any((i.get("input_tokens") or i.get("output_tokens")) and i.get("cost_usd") is None for i in items)
+    cost = None if unknown else round(sum(i.get("cost_usd") or 0 for i in items), 6)
+    return {"input_tokens": inp, "output_tokens": out, "total_tokens": inp + out, "cost_usd": cost}
 
 
 class RunRecorder:
@@ -179,7 +184,8 @@ class CaseLogger:
                 result.add_row(
                     "Tokens",
                     Text(f"in {m.input_tokens or 0:,} / out {m.output_tokens or 0:,}"
-                         f"   ${m.evaluation_cost or 0:.6f}", style="dim"),
+                         + (f"   ${m.evaluation_cost:.6f}" if m.evaluation_cost is not None else "   cost n/a"),
+                         style="dim"),
                 )
             if not metrics:
                 result.add_row("Reason", Text("（没有拿到指标结果）", style="dim"))
@@ -206,7 +212,7 @@ class CaseLogger:
                 ("   Cost ", "dim"), (f"{elapsed:.2f}s", "bold"),
                 (f"    {ended:%H:%M:%S}", "dim"),
                 ("   Tokens ", "dim"), (f"{usage['total_tokens']:,}", "bold"),
-                (f"  ${usage['cost_usd']:.6f}", "dim"),
+                (f"  ${usage['cost_usd']:.6f}" if usage["cost_usd"] is not None else "  cost n/a", "dim"),
             )
             self._print(
                 Panel(Group(result, Text(""), footer), title=f"Result {case_id}",

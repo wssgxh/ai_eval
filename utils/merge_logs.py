@@ -62,7 +62,7 @@ def main() -> None:
     out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     r = data["run"]
     print(f"{out}  ·  {r['total']} cases  ·  {r['passed']} passed / {r['failed']} failed"
-          f"  ·  {r['usage']['total_tokens']:,} tokens  ·  ${r['usage']['cost_usd']:.4f}")
+          f"  ·  {r['usage']['total_tokens']:,} tokens  ·  {'cost n/a' if r['usage']['cost_usd'] is None else f"${r['usage']['cost_usd']:.4f}"}")
 
 
 if __name__ == "__main__":
